@@ -14,4 +14,10 @@
 
 로컬 시험: `pip install -r requirements.txt && cd app && PORT=8765 python server.py`, 다른 창에서 `python test_client.py http://127.0.0.1:8765/mcp`.
 
-데이터 출처 표시: 공공데이터포털(data.go.kr) 이용허락범위에 따름.
+## 데이터 출처와 이용조건
+- 원 출처: 공공데이터포털(data.go.kr) 「전국대형폐기물수거수수료정보표준데이터」, 제공 지방자치단체(143개 기관), publicDataPk 15114146, 수정일 2026-12-01, 비용 무료.
+- 이용조건: 데이터 상세 페이지에 공공누리 유형 표기는 없고, 라이선스로 공공데이터포털 이용정책(https://www.data.go.kr/ugs/selectPortalPolicyView.do)을 가리킵니다(페이지 schema.org `license` 항목). 이 정책에 따라 출처를 표시해 이용합니다.
+- 가공: `build_cache.py`로 시도·시군구별로 묶어 `app/data/fees.json`으로 바꿨습니다(값 변경 없음).
+
+## 라이선스
+코드: MIT. 데이터: 위 원 출처의 이용조건을 따릅니다.
