@@ -149,6 +149,10 @@ def _live_rows(sido: str, sgg: str) -> list | None:
         return None
 
 
+SPECIAL_VARIANTS = ["유아", "어린이", "돌", "흙", "스툴", "리클라이너", "카우치", "안마", "전동"]
+SEAT_WIDTH_CM = {1: 100, 2: 150, 3: 200}
+
+
 def lookup_fee_rows(region_key: str, item_name: str, size_hint: str = "") -> dict:
     sido, sgg = region_key.split("|")
     live = _live_rows(sido, sgg)
@@ -160,23 +164,38 @@ def lookup_fee_rows(region_key: str, item_name: str, size_hint: str = "") -> dic
     if not matches:
         return {"item": item_name, "canonical": c["canonical"], "found": False, "source": source}
     hint = (size_hint or "").replace(" ", "")
-    picked = None
+    asked = (item_name + hint).replace(" ", "")
+    # 유아용·돌흙·스툴 같은 특수 품목 행은 사용자가 그 말을 했을 때만 후보로 둔다.
+    pool = [r for r in matches
+            if not any(q in r[0] + re.sub(r"\([^()]*별도\)", "", r[2]) and q not in asked
+                       for q in SPECIAL_VARIANTS)] or matches
+    named = [q for q in SPECIAL_VARIANTS if q in asked]
+    pool = [r for r in pool if any(q in r[0] + re.sub(r"\([^()]*별도\)", "", r[2]) for q in named)] or pool
+    picked, rule = None, "규격 미지정 시 최저 수수료 적용(보수적)"
     if hint:
-        for r in matches:
+        for r in pool:
             if hint in r[2].replace(" ", ""):
-                picked = r
+                picked, rule = r, "입력 규격과 일치하는 항목 적용"
                 break
-    paid = [r for r in matches if r[3] and r[3] > 0]
+    if picked is None:
+        m = re.search(r"(\d)인용", asked)
+        widths = [(int(w.group(1)), r) for r in pool if (w := re.search(r"너비(\d+)", r[2].replace(" ", "")))]
+        if m and widths:
+            est = SEAT_WIDTH_CM.get(int(m.group(1)), 100 * int(m.group(1)))
+            fit = sorted((w, r) for w, r in widths if w >= est) or sorted(widths, reverse=True)
+            picked = fit[0][1]
+            rule = f"너비 미입력: {m.group(1)}인용을 너비 약 {est}cm로 가정해 해당 구간 적용(실제 너비로 확인 필요)"
+    paid = [r for r in pool if r[3] and r[3] > 0]
     fees = sorted({r[3] for r in paid}) or [0]
     if picked is None:
         # 규격을 모르면 '가장 흔한 가정용 규격'을 알 수 없으므로 최저가를 기준(보수적: 절감액 과장 방지)으로 쓴다.
-        picked = min(paid, key=lambda r: (r[3], r[2])) if paid else matches[0]
+        picked = min(paid, key=lambda r: (r[3], r[2])) if paid else pool[0]
     return {
         "item": item_name, "canonical": c["canonical"], "found": True, "source": source,
         "applied": {"name": picked[0], "spec": picked[2], "fee": picked[3], "paid": picked[4]},
         "fee_min": fees[0], "fee_max": fees[-1],
-        "options": [{"name": r[0], "spec": r[2], "fee": r[3]} for r in matches[:12]],
-        "rule": "규격 미지정 시 최저 수수료 적용(보수적)" if not hint else "입력 규격과 일치하는 항목 적용",
+        "options": [{"name": r[0], "spec": r[2], "fee": r[3]} for r in pool[:12]],
+        "rule": rule,
     }
 
 
